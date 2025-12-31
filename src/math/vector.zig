@@ -14,11 +14,23 @@ pub fn Vector3(comptime T: type) type {
         y: T,
         z: T,
 
+        const X_AXIS = Self{ .x = 1, .y = 0, .z = 0 };
+        const Y_AXIS = Self{ .x = 0, .y = 1, .z = 0 };
+        const Z_AXIS = Self{ .x = 0, .y = 0, .z = 1 };
+
         pub fn init(x: T, y: T, z: T) Self {
             return Self{
                 .x = x,
                 .y = y,
                 .z = z,
+            };
+        }
+
+        pub fn zero() Self {
+            return Self{
+                .x = 0,
+                .y = 0,
+                .z = 0,
             };
         }
 
@@ -38,6 +50,23 @@ pub fn Vector3(comptime T: type) type {
 
         pub fn negated(self: Self) Self {
             return Self.init(-self.x, -self.y, -self.z);
+        }
+
+        pub fn normalize(self: *Self) *Self {
+            const l = self.length();
+            self.x /= l;
+            self.y /= l;
+            self.z /= l;
+            return self;
+        }
+
+        pub fn normalized(self: Self) Self {
+            const l = self.length();
+            return Self{
+                .x = self.x / l,
+                .y = self.y / l,
+                .z = self.z / l,
+            };
         }
 
         pub fn add(self: Self, other: Self) Self {
@@ -139,6 +168,14 @@ test "set" {
     try testing.expectEqual(6, test_vector.z);
 }
 
+test "zero" {
+    const v = Vector3f.zero();
+
+    try testing.expectEqual(0, v.x);
+    try testing.expectEqual(0, v.y);
+    try testing.expectEqual(0, v.z);
+}
+
 test "negate" {
     var v = Vector3f.init(1, -2, 3);
     const result = v.negate();
@@ -160,6 +197,29 @@ test "negated" {
     try testing.expectEqual(1, v.x);
     try testing.expectEqual(-2, v.y);
     try testing.expectEqual(3, v.z);
+}
+
+test "normalize" {
+    var v = Vector3f.init(1, 1, 1);
+    const result = v.normalize();
+
+    try expect(result == &v);
+    try testing.expectApproxEqAbs(0.577, v.x, 0.001);
+    try testing.expectApproxEqAbs(0.577, v.y, 0.001);
+    try testing.expectApproxEqAbs(0.577, v.z, 0.001);
+}
+
+test "normalized" {
+    var v = Vector3f.init(1, 1, 1);
+    const result = v.normalized();
+
+    try testing.expectApproxEqAbs(0.577, result.x, 0.001);
+    try testing.expectApproxEqAbs(0.577, result.y, 0.001);
+    try testing.expectApproxEqAbs(0.577, result.z, 0.001);
+    // Original unchanged
+    try testing.expectEqual(1, v.x);
+    try testing.expectEqual(1, v.y);
+    try testing.expectEqual(1, v.z);
 }
 
 test "add" {
