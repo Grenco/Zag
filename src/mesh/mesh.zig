@@ -1,18 +1,20 @@
 const Math = @import("../math.zig");
-const Vector3 = Math.Vector.Vector3;
-const Vector3f = Math.Vector.Vector3f;
+const Vec3 = Math.Vector.Vec3;
+const Vec3f = Math.Vector.Vec3f;
+
 const std = @import("std");
 const testing = std.testing;
+const Allocator = std.mem.Allocator;
 
 const MeshInitError = error{
     IncorrectBufferSize,
 };
 pub const Mesh = struct {
     const Self = @This();
-    vertices: []Vector3f,
-    indices: ?[]Vector3(usize),
+    vertices: []Vec3f,
+    indices: ?[]Vec3(usize),
 
-    pub fn init(vertices: []Vector3f, indices: ?[]Vector3(usize)) Self {
+    pub fn init(vertices: []Vec3f, indices: ?[]Vec3(usize)) Self {
         return Self{ .vertices = vertices, .indices = indices };
     }
 
@@ -20,9 +22,27 @@ pub const Mesh = struct {
         if (buffer.len % 9 != 0) return MeshInitError.IncorrectBufferSize; // Must be xyz * 3 per face
 
         const vertex_count = buffer.len / 3;
-        const vertices = @as([*]Vector3f, @ptrCast(@alignCast(buffer.ptr)))[0..vertex_count];
+        const vertices = @as([*]Vec3f, @ptrCast(@alignCast(buffer.ptr)))[0..vertex_count];
 
         return Mesh{ .vertices = vertices, .indices = null };
+    }
+
+    pub fn fromVertexBufferAlloc(allocator: Allocator, buffer: []f32) !Self {
+        if (buffer.len % 9 != 0) return MeshInitError.IncorrectBufferSize; // Must be xyz * 3 per face
+
+        const vertex_count = buffer.len / 3;
+        const vertices = try allocator.alloc(Vec3f, vertex_count);
+
+        for (0..vertex_count) |i| {
+            vertices[i] = Vec3f.init(buffer[i * 3], buffer[i * 3 + 1], buffer[i * 3 + 2]);
+        }
+
+        return Self{ .vertices = vertices, .indices = null };
+    }
+
+    pub fn deinit(self: *Self, allocator: Allocator) void {
+        allocator.free(self.vertices);
+        if (self.indices) |indices| allocator.free(indices);
     }
 };
 
@@ -30,5 +50,5 @@ test "fromVertexBuffer" {
     var buffer = [_]f32{ 1, 2, 3, 4, 5, 6, 7, 8, 9 };
     const mesh = try Mesh.fromVertexBuffer(&buffer);
 
-    try testing.expectEqual(buffer[2], mesh.vertices[0].z);
+    try testing.expectEqual(buffer[2], mesh.vertices[0].z());
 }
