@@ -1,11 +1,48 @@
 const std = @import("std");
 const expect = std.testing.expect;
 const testing = std.testing;
+const isNum = @import("../typeUtil.zig").isNum;
 
 fn VecOps(comptime Self: type, comptime N: usize, comptime T: type) type {
     return struct {
         pub const len = N;
         pub const Scalar = T;
+
+        /// Creates a vector from mixed sources (scalars, vectors, or combinations).
+        ///
+        /// Examples:
+        ///   Vec3f.compose(1, 2, 3)                    // From scalars
+        ///   Vec3f.compose(Vec2f.init(1, 2), 3)       // From vector + scalar
+        ///   Vec2f.compose(Vec3f.init(1, 2, 3))       // Truncates larger vector
+        ///   Vec4f.compose(1, Vec2f.init(2, 3), 4)    // Mixed sources
+        pub fn compose(args: anytype) Self {
+            var result: Self = undefined;
+            comptime var i: usize = 0;
+
+            inline for (args) |arg| {
+                const ArgType = @TypeOf(arg);
+
+                if (@typeInfo(ArgType) == .@"struct" and @hasField(ArgType, "items")) {
+                    const items = arg.items;
+                    inline for (items) |component| {
+                        if (i < len) {
+                            result.items[i] = component;
+                            i += 1;
+                        }
+                    }
+                } else if (isNum(ArgType)) {
+                    if (i < len) {
+                        result.items[i] = arg;
+                        i += 1;
+                    }
+                }
+            }
+
+            if (i < len) {
+                @compileError(std.fmt.comptimePrint("Expected at least {} components, got {}", .{ len, i }));
+            }
+            return result;
+        }
 
         pub fn splat(value: T) Self {
             return Self{ .items = [_]T{value} ** N };
@@ -111,10 +148,9 @@ fn VecOps(comptime Self: type, comptime N: usize, comptime T: type) type {
     };
 }
 
-pub fn Vec(comptime N: usize, comptime T: type) type {
-    const type_info = @typeInfo(T);
-    if (type_info != .int and type_info != .float and type_info != .comptime_int and type_info != .comptime_float) {
-        @compileError("Vector requires a numeric type, found" ++ @typeName(T));
+pub fn Vector(comptime N: usize, comptime T: type) type {
+    if (!isNum(T)) {
+        @compileError("Vector requires a numeric type, found " ++ @typeName(T));
     }
 
     if (N == 0) {
@@ -133,6 +169,7 @@ pub fn Vec(comptime N: usize, comptime T: type) type {
 
         pub const len = Ops.len;
         pub const Scalar = Ops.Scalar;
+        pub const compose = Ops.compose;
         pub const splat = Ops.splat;
         pub const zero = Ops.zero;
         pub const dot = Ops.dot;
@@ -160,8 +197,7 @@ pub fn Vec(comptime N: usize, comptime T: type) type {
 }
 
 pub fn Vec2(comptime T: type) type {
-    const type_info = @typeInfo(T);
-    if (type_info != .int and type_info != .float and type_info != .comptime_int and type_info != .comptime_float) {
+    if (!isNum(T)) {
         @compileError("Vector requires a numeric type, found" ++ @typeName(T));
     }
 
@@ -175,6 +211,7 @@ pub fn Vec2(comptime T: type) type {
         const Ops = VecOps(Self, 2, T);
         pub const len = Ops.len;
         pub const Scalar = Ops.Scalar;
+        pub const compose = Ops.compose;
         pub const splat = Ops.splat;
         pub const zero = Ops.zero;
         pub const dot = Ops.dot;
@@ -219,8 +256,7 @@ pub fn Vec2(comptime T: type) type {
 }
 
 pub fn Vec3(comptime T: type) type {
-    const type_info = @typeInfo(T);
-    if (type_info != .int and type_info != .float and type_info != .comptime_int and type_info != .comptime_float) {
+    if (!isNum(T)) {
         @compileError("Vector requires a numeric type, found" ++ @typeName(T));
     }
 
@@ -236,6 +272,7 @@ pub fn Vec3(comptime T: type) type {
 
         pub const len = Ops.len;
         pub const Scalar = Ops.Scalar;
+        pub const compose = Ops.compose;
         pub const splat = Ops.splat;
         pub const zero = Ops.zero;
         pub const dot = Ops.dot;
@@ -310,8 +347,7 @@ pub fn Vec3(comptime T: type) type {
 }
 
 pub fn Vec4(comptime T: type) type {
-    const type_info = @typeInfo(T);
-    if (type_info != .int and type_info != .float and type_info != .comptime_int and type_info != .comptime_float) {
+    if (!isNum(T)) {
         @compileError("Vector requires a numeric type, found" ++ @typeName(T));
     }
     return struct {
@@ -326,6 +362,7 @@ pub fn Vec4(comptime T: type) type {
         const Ops = VecOps(Self, 4, T);
         pub const len = Ops.len;
         pub const Scalar = Ops.Scalar;
+        pub const compose = Ops.compose;
         pub const splat = Ops.splat;
         pub const zero = Ops.zero;
         pub const dot = Ops.dot;
@@ -855,7 +892,7 @@ test "Vec3 swizzles" {
 
 // Generic Vec(N, T) tests
 test "Vec generic N-dimensional" {
-    const Vec5f = Vec(5, f32);
+    const Vec5f = Vector(5, f32);
     const v1 = Vec5f.init(.{ 1, 2, 3, 4, 5 });
     const v2 = Vec5f.init(.{ 5, 4, 3, 2, 1 });
 
@@ -872,7 +909,7 @@ test "Vec generic N-dimensional" {
 }
 
 test "Vec zero and splat" {
-    const Vec5f = Vec(5, f32);
+    const Vec5f = Vector(5, f32);
 
     const zero = Vec5f.zero();
     for (zero.items) |item| {
@@ -919,4 +956,70 @@ test "Vec setX setY setZ" {
     try testing.expectEqual(10, v.x());
     try testing.expectEqual(20, v.y());
     try testing.expectEqual(30, v.z());
+}
+
+test "compose from scalars" {
+    const v = Vec3f.compose(.{ 1, 2, 3 });
+
+    try testing.expectEqual(1, v.x());
+    try testing.expectEqual(2, v.y());
+    try testing.expectEqual(3, v.z());
+}
+
+test "compose from smaller vectors" {
+    const v2 = Vec2f.init(1, 2);
+    const v3 = Vec3f.compose(.{ v2, 3 });
+
+    try testing.expectEqual(1, v3.x());
+    try testing.expectEqual(2, v3.y());
+    try testing.expectEqual(3, v3.z());
+}
+
+test "compose truncates larger vectors" {
+    const v3 = Vec3f.init(1, 2, 3);
+    const v2 = Vec2f.compose(.{v3});
+
+    try testing.expectEqual(1, v2.x());
+    try testing.expectEqual(2, v2.y());
+}
+
+test "compose from mixed sources" {
+    const v2 = Vec2f.init(2, 3);
+    const v4 = Vec4f.compose(.{ 1, v2, 4 });
+
+    try testing.expectEqual(1, v4.x());
+    try testing.expectEqual(2, v4.y());
+    try testing.expectEqual(3, v4.z());
+    try testing.expectEqual(4, v4.w());
+}
+
+test "compose from multiple vectors" {
+    const v2a = Vec2f.init(1, 2);
+    const v2b = Vec2f.init(3, 4);
+    const v4 = Vec4f.compose(.{ v2a, v2b });
+
+    try testing.expectEqual(1, v4.x());
+    try testing.expectEqual(2, v4.y());
+    try testing.expectEqual(3, v4.z());
+    try testing.expectEqual(4, v4.w());
+}
+
+test "compose equivalent to init" {
+    const v_init = Vec3f.init(1, 2, 3);
+    const v_compose = Vec3f.compose(.{ 1, 2, 3 });
+
+    try testing.expect(v_init.eql(v_compose));
+}
+
+test "compose with generic vectors" {
+    const Vec5f = Vector(5, f32);
+    const v2 = Vec2f.init(1, 2);
+    const v3 = Vec3f.init(3, 4, 5);
+    const v5 = Vec5f.compose(.{ v2, v3 });
+
+    try testing.expectEqual(1, v5.items[0]);
+    try testing.expectEqual(2, v5.items[1]);
+    try testing.expectEqual(3, v5.items[2]);
+    try testing.expectEqual(4, v5.items[3]);
+    try testing.expectEqual(5, v5.items[4]);
 }
