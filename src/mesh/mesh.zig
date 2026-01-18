@@ -1,6 +1,6 @@
 const Math = @import("../math.zig");
-const Vector = Math.Vector.Vector;
-const Vec3 = Math.Vector.Vec3;
+const Vector = Math.vector.Vector;
+const Vec3 = Math.vector.Vec3;
 
 const std = @import("std");
 const testing = std.testing;
